@@ -61,19 +61,23 @@ resource "aws_eks_pod_identity_association" "backend" {
   ]
 }
 
-
 resource "helm_release" "secrets_store_csi_driver" {
   name       = "secrets-store-csi-driver"
   repository = "https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts"
   chart      = "secrets-store-csi-driver"
   namespace  = "kube-system"
 
-  set {
-    name  = "syncSecret.enabled"
-    value = "true"
-  }
+  create_namespace = true
+
+  set = [
+    {
+      name  = "syncSecret.enabled"
+      value = "true"
+    }
+  ]
 
   depends_on = [
     aws_eks_addon.pod_identity
   ]
 }
+
