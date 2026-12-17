@@ -32,7 +32,7 @@ resource "aws_secretsmanager_secret_version" "backend" {
     CLOUDINARY_CLIENT_KEY = var.cloudinary_client_key
     CLOUDINARY_API_SECRET = var.cloudinary_api_secret
 
-    EMAIL        = var.email
+    EMAIL         = var.email
     BREVO_API_KEY = var.brevo_api_key
 
     FRONTEND_PUBLIC_IP = var.frontend_public_ip

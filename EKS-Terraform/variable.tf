@@ -68,6 +68,6 @@ variable "brevo_api_key" {
 }
 
 variable "frontend_public_ip" {
-  type = string
+  type      = string
   sensitive = true
 }

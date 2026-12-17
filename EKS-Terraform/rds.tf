@@ -119,9 +119,9 @@ resource "aws_db_instance" "postgres" {
 
   instance_class = "db.t3.micro"
 
-  allocated_storage      = 20
+  allocated_storage     = 20
   max_allocated_storage = 25
-  storage_type           = "gp3"
+  storage_type          = "gp3"
 
   db_name  = "cloud"
   username = "postgres"
