@@ -1,21 +1,36 @@
-
-name: Terraform Infrastructure Deployment
+name: EKS Terraform Infrastructure
 
 on:
   workflow_dispatch:
 
-# Prevent concurrent modifications to the same Terraform state
-concurrency:
-  group: terraform-eks-state
-  cancel-in-progress: false
-
 permissions:
+  id-token: write
   contents: read
 
 env:
   AWS_REGION: us-east-1
-  TF_VERSION: "1.15.7"
+  TF_VERSION: "1.12.2"
   TF_WORKING_DIR: EKS-Terraform
+
+  TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
+  TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  TF_VAR_google_callback_url: ${{ secrets.GOOGLE_CALLBACK_URL }}
+
+  TF_VAR_code_github_client_id: ${{ secrets.CODE_GITHUB_CLIENT_ID }}
+  TF_VAR_code_github_client_secret: ${{ secrets.CODE_GITHUB_CLIENT_SECRET }}
+  TF_VAR_code_github_callback_url: ${{ secrets.CODE_GITHUB_CALLBACK_URL }}
+
+  TF_VAR_mongodb_string: ${{ secrets.MONGODB_STRING }}
+  TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+
+  TF_VAR_cloud_name: ${{ secrets.CLOUD_NAME }}
+  TF_VAR_cloudinary_client_key: ${{ secrets.CLOUDINARY_CLIENT_KEY }}
+  TF_VAR_cloudinary_api_secret: ${{ secrets.CLOUDINARY_API_SECRET }}
+
+  TF_VAR_email: ${{ secrets.EMAIL }}
+  TF_VAR_brevo_api_key: ${{ secrets.BREVO_API_KEY }}
+  TF_VAR_frontend_public_ip: ${{ secrets.FRONTEND_PUBLIC_IP }}
+
 
 jobs:
 
