@@ -1,0 +1,79 @@
+
+resource "aws_iam_role" "backend_secrets_role" {
+  name = "eks-backend-secrets-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [{
+      Effect = "Allow"
+
+      Principal = {
+        Service = "pods.eks.amazonaws.com"
+      }
+
+      Action = [
+        "sts:AssumeRole",
+        "sts:TagSession"
+      ]
+    }]
+  })
+}
+
+resource "aws_iam_policy" "backend_secrets_policy" {
+  name = "eks-backend-secrets-policy"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [{
+      Effect = "Allow"
+
+      Action = [
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:DescribeSecret"
+      ]
+
+      Resource = aws_secretsmanager_secret.backend.arn
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "backend_secrets_attach" {
+  role       = aws_iam_role.backend_secrets_role.name
+  policy_arn = aws_iam_policy.backend_secrets_policy.arn
+}
+
+
+
+resource "aws_eks_pod_identity_association" "backend" {
+  cluster_name = aws_eks_cluster.eks.name
+
+  namespace = "vidtrim"
+
+  service_account = "backend-sa"
+
+  role_arn = aws_iam_role.backend_secrets_role.arn
+
+  depends_on = [
+    aws_eks_addon.pod_identity,
+    aws_iam_role_policy_attachment.backend_secrets_attach
+  ]
+}
+
+
+resource "helm_release" "secrets_store_csi_driver" {
+  name       = "secrets-store-csi-driver"
+  repository = "https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts"
+  chart      = "secrets-store-csi-driver"
+  namespace  = "kube-system"
+
+  set {
+    name  = "syncSecret.enabled"
+    value = "true"
+  }
+
+  depends_on = [
+    aws_eks_addon.pod_identity
+  ]
+}

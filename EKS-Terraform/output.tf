@@ -51,3 +51,9 @@ output "rds_username" {
   description = "RDS master username"
   value       = aws_db_instance.mysql.username
 }
+
+
+output "backend_secret_arn" {
+  value = aws_secretsmanager_secret.backend.arn
+}
+
