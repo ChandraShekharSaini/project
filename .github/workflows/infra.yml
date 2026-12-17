@@ -1,3 +1,4 @@
+
 name: EKS Terraform Infrastructure
 
 on:
@@ -12,6 +13,9 @@ env:
   TF_VERSION: "1.12.2"
   TF_WORKING_DIR: EKS-Terraform
 
+  # =========================================
+  # AWS SECRETS MANAGER - TERRAFORM VARIABLES
+  # =========================================
   TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
   TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
   TF_VAR_google_callback_url: ${{ secrets.GOOGLE_CALLBACK_URL }}
@@ -30,7 +34,6 @@ env:
   TF_VAR_email: ${{ secrets.EMAIL }}
   TF_VAR_brevo_api_key: ${{ secrets.BREVO_API_KEY }}
   TF_VAR_frontend_public_ip: ${{ secrets.FRONTEND_PUBLIC_IP }}
-
 
 jobs:
 
@@ -156,7 +159,7 @@ jobs:
           echo "S3 encryption enabled."
 
       # =========================================
-      # 9. BLOCK PUBLIC ACCESS
+      # 9. BLOCK S3 PUBLIC ACCESS
       # =========================================
       - name: Block S3 Public Access
         run: |
@@ -229,3 +232,16 @@ jobs:
             "s3://$TF_STATE_BUCKET/eks/"
 
           echo "Terraform remote state verification completed."
+
+      # =========================================
+      # 16. VERIFY AWS SECRETS MANAGER
+      # =========================================
+      - name: Verify Backend Secrets Manager
+        run: |
+          aws secretsmanager describe-secret \
+            --secret-id "chandra/backend/secrets" \
+            --region "$AWS_REGION" \
+            --query '{Name:Name,ARN:ARN}' \
+            --output table
+
+          echo "Backend Secrets Manager verification completed."
