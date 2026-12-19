@@ -321,13 +321,7 @@ jobs:
           echo "ServiceAccount:"
           kubectl get serviceaccount backend-sa -n vidtrim
 
-      # =========================================
-      # 22. DEPLOY BACKEND AND FRONTEND
-      # =========================================
-      - name: Deploy VidTrim Application
-        run: |
-          kubectl apply -f k8/backend-deployment.yml
-          kubectl apply -f k8/frontend-deployment.yml    
+      
 
       # =========================================
       # 23. VERIFY POD IDENTITY ASSOCIATION
