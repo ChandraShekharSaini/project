@@ -313,7 +313,7 @@ jobs:
       # =========================================
       - name: Create Backend Namespace and ServiceAccount
         run: |
-          kubectl apply -f k8/backend-service-account.yaml
+          kubectl apply -f k8/backend-yml/backend-service-account.yml
 
           echo "Namespace:"
           kubectl get namespace vidtrim
