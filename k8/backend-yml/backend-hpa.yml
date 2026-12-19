@@ -10,8 +10,8 @@ spec:
     kind: Deployment
     name: backend
 
-  minReplicas: 3
-  maxReplicas: 20
+  minReplicas: 2
+  maxReplicas: 5
 
   metrics:
     - type: Resource
@@ -19,14 +19,14 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 50
+          averageUtilization: 80
 
     - type: Resource
       resource:
         name: memory
         target:
           type: Utilization
-          averageUtilization: 50
+          averageUtilization: 80
 
   behavior:
     scaleUp:
