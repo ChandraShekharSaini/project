@@ -73,6 +73,7 @@ resource "aws_eks_pod_identity_association" "backend" {
 # }
 
 
+
 resource "helm_release" "secrets_store_csi_driver" {
   name       = "secrets-store-csi-driver"
   repository = "https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts"
@@ -84,15 +85,16 @@ resource "helm_release" "secrets_store_csi_driver" {
   wait    = true
   timeout = 600
 
-  set {
-    name  = "syncSecret.enabled"
-    value = "true"
-  }
-
-  set {
-    name  = "enableSecretRotation"
-    value = "true"
-  }
+  set = [
+    {
+      name  = "syncSecret.enabled"
+      value = "true"
+    },
+    {
+      name  = "enableSecretRotation"
+      value = "true"
+    }
+  ]
 
   depends_on = [
     aws_eks_addon.pod_identity
