@@ -1,11 +1,10 @@
-
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
   namespace: vidtrim
 spec:
-  replicas: 2
+  replicas: 3
 
   selector:
     matchLabels:
@@ -21,12 +20,19 @@ spec:
 
       containers:
         - name: backend
-          image: nginx:latest
+          image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/vidtrim-backend:latest
           imagePullPolicy: Always
 
           ports:
-            - containerPort: 80
+            - containerPort: 3600
               name: http
+              protocol: TCP
+
+          env:
+            - name: PORT
+              value: "3600"
+            - name: NODE_ENV
+              value: "production"
 
           envFrom:
             - secretRef:
@@ -36,6 +42,14 @@ spec:
             - name: secrets-store
               mountPath: /mnt/secrets-store
               readOnly: true
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
 
       volumes:
         - name: secrets-store
@@ -59,6 +73,6 @@ spec:
 
   ports:
     - name: http
-      port: 80
-      targetPort: 80
+      port: 3600
+      targetPort: 3600
       protocol: TCP

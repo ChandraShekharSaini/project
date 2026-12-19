@@ -21,12 +21,11 @@ const __dirname = path.resolve();
 
 app.use(
   cors({
-    origin: [process.env.FRONTEND_PUBLIC_IP, "http://localhost:5173"],
+    origin: true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   }),
 );
-
 
 
 app.options("*", cors());
