@@ -45,7 +45,7 @@ resource "aws_iam_role_policy_attachment" "backend_secrets_attach" {
 }
 
 
-
+######
 resource "aws_eks_pod_identity_association" "backend" {
   cluster_name = aws_eks_cluster.eks.name
 
@@ -62,7 +62,7 @@ resource "aws_eks_pod_identity_association" "backend" {
 }
 
 
-# resource "aws_eks_addon" "secrets_provider" {
+# resource "aws_eks_addon" "secrets_provide11r" {
 #   cluster_name = "chandra"
 
 #   addon_name = "aws-secrets-store-csi-driver-provider"
