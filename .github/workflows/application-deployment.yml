@@ -116,7 +116,7 @@ jobs:
         env:
           BACKEND_IMAGE: ${{ steps.images.outputs.backend_image }}
         run: |
-          FILE="k8/backend-deployment.yml"
+          FILE="k8/backend-yml/backend-deployment.yml"
 
           sed -i -E \
             '/^[[:space:]]*-[[:space:]]*name:[[:space:]]*backend[[:space:]]*$/,/^[[:space:]]*image:/ s|(^[[:space:]]*image:).*|\1 '"$BACKEND_IMAGE"'|' \
@@ -129,7 +129,7 @@ jobs:
         env:
           FRONTEND_IMAGE: ${{ steps.images.outputs.frontend_image }}
         run: |
-          FILE="k8/frontend-deployment.yml"
+          FILE="k8/frontend-yml/frontend-deployment.yml"
 
           sed -i -E \
             '/^[[:space:]]*-[[:space:]]*name:[[:space:]]*frontend[[:space:]]*$/,/^[[:space:]]*image:/ s|(^[[:space:]]*image:).*|\1 '"$FRONTEND_IMAGE"'|' \
@@ -143,7 +143,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add k8/backend-deployment.yml k8/frontend-deployment.yml
+          git add k8/backend-yml/backend-deployment.yml k8/frontend-yml/frontend-deployment.yml
 
           if ! git diff --cached --quiet; then
             git commit -m "ci: update EKS images to ${GITHUB_SHA} [skip ci]"
