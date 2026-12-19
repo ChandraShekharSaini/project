@@ -74,6 +74,40 @@ jobs:
         run: |
           aws sts get-caller-identity
 
+     
+      - name: Verify EKS Authentication
+        shell: bash
+        run: |
+          echo "Checking AWS identity..."
+          aws sts get-caller-identity
+
+          echo "Checking EKS cluster..."
+          aws eks describe-cluster \
+            --name chandra \
+            --region us-east-1
+
+          echo "Generating EKS token..."
+          aws eks get-token \
+            --cluster-name chandra \
+            --region us-east-1 \
+            > /tmp/eks-token.json
+
+          echo "Configuring kubeconfig..."
+          aws eks update-kubeconfig \
+            --name chandra \
+            --region us-east-1
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - name: Test Kubernetes Access
+        run: |
+          kubectl get nodes
+          kubectl get pods -n kube-system
+
+
       # =========================================
       # 5. GENERATE UNIQUE S3 BUCKET NAME
       # =========================================
