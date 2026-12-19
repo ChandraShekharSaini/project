@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:latest
+          image: 028780196449.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:e926d17cbc312810440e4eb6dd4bc779b0b676dc
           imagePullPolicy: Always
 
           ports:
