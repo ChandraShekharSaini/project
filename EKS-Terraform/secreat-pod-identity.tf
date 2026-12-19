@@ -112,6 +112,13 @@ resource "helm_release" "secrets_store_csi_driver_provider_aws" {
   wait    = true
   timeout = 600
 
+  set = [
+    {
+      name  = "secrets-store-csi-driver.install"
+      value = "false"
+    }
+  ]
+
   depends_on = [
     helm_release.secrets_store_csi_driver
   ]
