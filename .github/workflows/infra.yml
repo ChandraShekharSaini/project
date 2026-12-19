@@ -74,7 +74,16 @@ jobs:
         run: |
           aws sts get-caller-identity
 
-     
+         # =========================================
+      # 4. VERIFY AWS IDENTITY
+      # =========================================
+      - name: Verify AWS Identity
+        run: |
+          aws sts get-caller-identity
+
+      # =========================================
+      # 5. VERIFY EKS AUTHENTICATION
+      # =========================================
       - name: Verify EKS Authentication
         shell: bash
         run: |
@@ -84,7 +93,9 @@ jobs:
           echo "Checking EKS cluster..."
           aws eks describe-cluster \
             --name chandra \
-            --region us-east-1
+            --region us-east-1 \
+            --query 'cluster.{Name:name,Status:status,Endpoint:endpoint}' \
+            --output table
 
           echo "Generating EKS token..."
           aws eks get-token \
@@ -97,15 +108,28 @@ jobs:
             --name chandra \
             --region us-east-1
 
+      # =========================================
+      # 6. INSTALL KUBECTL
+      # =========================================
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
         with:
           version: latest
 
+      # =========================================
+      # 7. TEST KUBERNETES ACCESS
+      # =========================================
       - name: Test Kubernetes Access
+        shell: bash
         run: |
+          echo "Checking EKS worker nodes..."
           kubectl get nodes
+
+          echo "Checking kube-system pods..."
           kubectl get pods -n kube-system
+
+          echo "EKS authentication successful!"
+      
 
 
       # =========================================
