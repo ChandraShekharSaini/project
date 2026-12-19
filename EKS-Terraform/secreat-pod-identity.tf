@@ -86,23 +86,23 @@ resource "helm_release" "secrets_store_csi_driver" {
   timeout = 600
 
   set = [
-  {
-    name  = "syncSecret.enabled"
-    value = "true"
-  },
-  {
-    name  = "enableSecretRotation"
-    value = "true"
-  },
-  {
-    name  = "tokenRequests[0].audience"
-    value = "sts.amazonaws.com"
-  },
-  {
-    name  = "tokenRequests[1].audience"
-    value = "pods.eks.amazonaws.com"
-  }
-]
+    {
+      name  = "syncSecret.enabled"
+      value = "true"
+    },
+    {
+      name  = "enableSecretRotation"
+      value = "true"
+    },
+    {
+      name  = "tokenRequests[0].audience"
+      value = "sts.amazonaws.com"
+    },
+    {
+      name  = "tokenRequests[1].audience"
+      value = "pods.eks.amazonaws.com"
+    }
+  ]
 
   depends_on = [
     aws_eks_addon.pod_identity

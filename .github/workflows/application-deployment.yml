@@ -1,14 +1,14 @@
 name: VidTrim CI/CD - EKS Deployment
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'server/**'
-      - 'frontend-main/**'
-      - 'k8/**'
-      - '.github/workflows/vidtrim-cicd.yml'
+  # push:
+  #   branches:
+  #     - main
+  #   paths:
+  #     - 'server/**'
+  #     - 'frontend-main/**'
+  #     - 'k8/**'
+  #     - '.github/workflows/vidtrim-cicd.yml'
   workflow_dispatch:
 
 permissions:
