@@ -169,19 +169,52 @@ jobs:
             --region "$AWS_REGION" \
             --name "$EKS_CLUSTER_NAME"
 
+  
       # 16. Verify EKS access
       - name: Verify EKS Cluster
         run: |
           kubectl cluster-info
           kubectl get nodes
 
-      # 17. Deploy backend and frontend
+      # 17. Ensure namespace exists
+      - name: Create Kubernetes Namespace
+        run: |
+          kubectl create namespace "$K8S_NAMESPACE" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      # 18. Wait for Secrets Store CSI Driver CRD
+      - name: Verify Secrets Store CSI Driver
+        run: |
+          kubectl wait \
+            --for condition=Established \
+            crd/secretproviderclasses.secrets-store.csi.x-k8s.io \
+            --timeout=120s
+
+      # 19. Apply Backend ServiceAccount
+      - name: Deploy Backend ServiceAccount
+        run: |
+          kubectl apply -f k8/backend-yml/backend-service-account.yml
+
+      # 20. Apply AWS Secrets Manager Configuration
+      - name: Deploy Backend SecretProviderClass
+        run: |
+          kubectl apply -f k8/backend-yml/secret-provider-class.yml
+
+          kubectl get secretproviderclass backend-secrets \
+            -n "$K8S_NAMESPACE"
+
+      # 21. Deploy Backend and Frontend
       - name: Deploy VidTrim Application
         run: |
           kubectl apply -f k8/backend-yml/backend-deployment.yml
           kubectl apply -f k8/frontend-yml/frontend-deployment.yml
 
-      # 18. Wait for deployments
+      # 22. Deploy Backend HPA
+      - name: Deploy Backend HPA
+        run: |
+          kubectl apply -f k8/backend-yml/backend-hpa.yml
+
+      # 23. Verify Deployment Rollout
       - name: Verify Deployment Rollout
         run: |
           kubectl rollout status deployment/backend \
@@ -190,7 +223,7 @@ jobs:
           kubectl rollout status deployment/frontend \
             -n "$K8S_NAMESPACE" --timeout=300s
 
-      # 19. Display final status
+      # 24. Display Final Status
       - name: Deployment Status
         run: |
           echo "========== PODS =========="
@@ -201,3 +234,12 @@ jobs:
 
           echo "========== DEPLOYMENTS =========="
           kubectl get deployments -n "$K8S_NAMESPACE"
+
+          echo "========== SERVICE ACCOUNTS =========="
+          kubectl get serviceaccounts -n "$K8S_NAMESPACE"
+
+          echo "========== SECRET PROVIDER CLASS =========="
+          kubectl get secretproviderclass -n "$K8S_NAMESPACE"
+
+          echo "========== HPA =========="
+          kubectl get hpa -n "$K8S_NAMESPACE"
