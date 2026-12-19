@@ -1,12 +1,32 @@
 
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: vidtrim
 spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: backend
+
   template:
+    metadata:
+      labels:
+        app: backend
+
     spec:
       serviceAccountName: backend-sa
 
       containers:
         - name: backend
-          image: YOUR_BACKEND_IMAGE
+          image: nginx:latest
+          imagePullPolicy: Always
+
+          ports:
+            - containerPort: 80
+              name: http
 
           envFrom:
             - secretRef:
@@ -24,3 +44,21 @@ spec:
             readOnly: true
             volumeAttributes:
               secretProviderClass: backend-secrets
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  namespace: vidtrim
+spec:
+  type: ClusterIP
+
+  selector:
+    app: backend
+
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP

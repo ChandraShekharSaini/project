@@ -62,10 +62,37 @@ resource "aws_eks_pod_identity_association" "backend" {
 }
 
 
-resource "aws_eks_addon" "secrets_provider" {
-  cluster_name = "chandra"
+# resource "aws_eks_addon" "secrets_provider" {
+#   cluster_name = "chandra"
 
-  addon_name = "aws-secrets-store-csi-driver-provider"
+#   addon_name = "aws-secrets-store-csi-driver-provider"
+
+#   depends_on = [
+#     aws_eks_addon.pod_identity
+#   ]
+# }
+
+
+resource "helm_release" "secrets_store_csi_driver" {
+  name       = "secrets-store-csi-driver"
+  repository = "https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts"
+  chart      = "secrets-store-csi-driver"
+  namespace  = "kube-system"
+
+  create_namespace = false
+
+  wait    = true
+  timeout = 600
+
+  set {
+    name  = "syncSecret.enabled"
+    value = "true"
+  }
+
+  set {
+    name  = "enableSecretRotation"
+    value = "true"
+  }
 
   depends_on = [
     aws_eks_addon.pod_identity
@@ -73,23 +100,17 @@ resource "aws_eks_addon" "secrets_provider" {
 }
 
 
-# resource "helm_release" "secrets_store_csi_driver" {
-#   name       = "secrets-store-csi-driver"
-#   repository = "https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts"
-#   chart      = "secrets-store-csi-driver"
-#   namespace  = "kube-system"
 
-#   create_namespace = true
+resource "helm_release" "secrets_store_csi_driver_provider_aws" {
+  name       = "secrets-provider-aws"
+  repository = "https://aws.github.io/secrets-store-csi-driver-provider-aws"
+  chart      = "secrets-store-csi-driver-provider-aws"
+  namespace  = "kube-system"
 
-#   set = [
-#     {
-#       name  = "syncSecret.enabled"
-#       value = "true"
-#     }
-#   ]
+  wait    = true
+  timeout = 600
 
-#   depends_on = [
-#     aws_eks_addon.pod_identity
-#   ]
-# }
-
+  depends_on = [
+    helm_release.secrets_store_csi_driver
+  ]
+}
