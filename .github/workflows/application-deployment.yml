@@ -178,8 +178,8 @@ jobs:
       # 17. Deploy backend and frontend
       - name: Deploy VidTrim Application
         run: |
-          kubectl apply -f k8/backend-deployment.yml
-          kubectl apply -f k8/frontend-deployment.yml
+          kubectl apply -f k8/backend-yml/backend-deployment.yml
+          kubectl apply -f k8/frontend-yml/frontend-deployment.yml
 
       # 18. Wait for deployments
       - name: Verify Deployment Rollout
