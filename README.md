@@ -1,4 +1,4 @@
-# project
+# project1
 
 # Check SecretProviderClass
 kubectl get secretproviderclass -n project-1
