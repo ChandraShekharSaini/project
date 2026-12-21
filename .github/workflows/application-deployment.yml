@@ -124,6 +124,51 @@ jobs:
 
           grep -A 2 'name: backend' "$FILE"
 
+      
+      - name: Cleanup old Docker images from ECR
+        shell: bash
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          for REPO in vidtrim-backend vidtrim-frontend; do
+            echo "Cleaning ECR repository: $REPO"
+
+            CURRENT_DIGEST=$(aws ecr describe-images \
+              --repository-name "$REPO" \
+              --image-ids imageTag="$IMAGE_TAG" \
+              --region us-east-1 \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)
+
+            if [ -z "$CURRENT_DIGEST" ] || [ "$CURRENT_DIGEST" = "None" ]; then
+              echo "New image not found in $REPO. Skipping cleanup."
+              continue
+            fi
+
+            aws ecr describe-images \
+              --repository-name "$REPO" \
+              --region us-east-1 \
+              --output json |
+              jq -r --arg keep "$CURRENT_DIGEST" \
+                '.imageDetails[] | select(.imageDigest != $keep) | .imageDigest' |
+              sort -u |
+              while read -r DIGEST; do
+                [ -z "$DIGEST" ] && continue
+
+                echo "Deleting old image: $DIGEST"
+
+                aws ecr batch-delete-image \
+                  --repository-name "$REPO" \
+                  --image-ids imageDigest="$DIGEST" \
+                  --region us-east-1
+              done
+
+            echo "Cleanup completed for $REPO"
+          done
+
+
       # 12. Update frontend Kubernetes manifest
       - name: Update Frontend Image URI
         env:
