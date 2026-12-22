@@ -63,6 +63,4 @@ spec:
       port: 3600
       targetPort: 3600
       protocol: TCP
-  template:
-    spec:
-      containers: []
+ 
