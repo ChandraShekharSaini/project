@@ -2,13 +2,13 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_eks_access_entry" "github_actions" {
   cluster_name  = aws_eks_cluster.eks.name
-  principal_arn = "arn:aws:iam::928647126439:role/newrole"
+  principal_arn = "arn:aws:iam::628835453183:role/vidtrim-role"
   type          = "STANDARD"
 }
 
 resource "aws_eks_access_policy_association" "github_actions" {
   cluster_name  = aws_eks_cluster.eks.name
-  principal_arn = "arn:aws:iam::928647126439:role/newrole"
+  principal_arn = "arn:aws:iam::628835453183:role/vidtrim-role"
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
   access_scope {
