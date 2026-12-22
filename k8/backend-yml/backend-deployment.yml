@@ -5,44 +5,35 @@ metadata:
   namespace: vidtrim
 spec:
   replicas: 2
-
   selector:
     matchLabels:
       app: backend
-
   template:
     metadata:
       labels:
         app: backend
-
     spec:
       serviceAccountName: backend-sa
-
       containers:
         - name: backend
-          image: 739272173361.dkr.ecr.us-east-1.amazonaws.com/vidtrim-backend:135961473ce43d8d0571c096c9bb7cc7168bdb17
+          image: 928647126439.dkr.ecr.us-east-1.amazonaws.com/vidtrim-backend:fb0047bbcd097463e9e13fae5156165644700c88
           imagePullPolicy: Always
-
           ports:
             - containerPort: 3600
               name: http
               protocol: TCP
-
           env:
             - name: PORT
               value: "3600"
             - name: NODE_ENV
               value: "production"
-
           envFrom:
             - secretRef:
                 name: backend-env
-
           volumeMounts:
             - name: secrets-store
               mountPath: /mnt/secrets-store
               readOnly: true
-
           resources:
             requests:
               cpu: 100m
@@ -50,7 +41,6 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-
       volumes:
         - name: secrets-store
           csi:
@@ -58,7 +48,6 @@ spec:
             readOnly: true
             volumeAttributes:
               secretProviderClass: backend-secrets
-
 ---
 apiVersion: v1
 kind: Service
@@ -67,12 +56,13 @@ metadata:
   namespace: vidtrim
 spec:
   type: ClusterIP
-
   selector:
     app: backend
-
   ports:
     - name: http
       port: 3600
       targetPort: 3600
       protocol: TCP
+  template:
+    spec:
+      containers: []
