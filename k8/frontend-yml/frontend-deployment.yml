@@ -5,27 +5,22 @@ metadata:
   namespace: vidtrim
 spec:
   replicas: 2
-
   selector:
     matchLabels:
       app: frontend
-
   template:
     metadata:
       labels:
         app: frontend
-
     spec:
       containers:
         - name: frontend
-          image: 739272173361.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:7285345c4d5191edcb3650b80c7a0a44c0774b19
+          image: 628835453183.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:24a70bf625bd15e0e8ba4bfb4af6a22a7a757d8e
           imagePullPolicy: Always
-
           ports:
             - name: http
               containerPort: 80
               protocol: TCP
-
           resources:
             requests:
               cpu: 100m
@@ -33,21 +28,18 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-
           readinessProbe:
             httpGet:
               path: /
               port: 80
             initialDelaySeconds: 5
             periodSeconds: 10
-
           livenessProbe:
             httpGet:
               path: /
               port: 80
             initialDelaySeconds: 15
             periodSeconds: 20
-
 ---
 apiVersion: v1
 kind: Service
@@ -56,10 +48,8 @@ metadata:
   namespace: vidtrim
 spec:
   type: LoadBalancer
-
   selector:
     app: frontend
-
   ports:
     - name: http
       port: 80
