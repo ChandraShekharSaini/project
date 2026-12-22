@@ -117,22 +117,39 @@ jobs:
 
           yq --version
 
-      # 10. Update Kubernetes backend manifest
+       # 10. Update Kubernetes backend manifest
       - name: Update Backend Kubernetes Manifest
         env:
           BACKEND_IMAGE: ${{ steps.image.outputs.uri }}
         run: |
           FILE="k8/backend-yml/backend-deployment.yml"
 
+          # Update image ONLY in the Deployment resource
           yq -i '
-            (.spec.template.spec.containers[]
-             | select(.name == "backend").image) = strenv(BACKEND_IMAGE)
+            with(
+              select(.kind == "Deployment");
+              (
+                .spec.template.spec.containers[]
+                | select(.name == "backend").image
+              ) = strenv(BACKEND_IMAGE)
+            )
           ' "$FILE"
 
           echo "Updated backend image:"
-
-          yq '.spec.template.spec.containers[] |
+          yq 'select(.kind == "Deployment") |
+            .spec.template.spec.containers[] |
             select(.name == "backend").image' "$FILE"
+
+          echo "Checking Service resource:"
+          yq 'select(.kind == "Service")' "$FILE"
+
+          # Fail if Service contains an invalid template
+          yq -e '
+            select(.kind == "Service") |
+            (.spec | has("template") | not)
+          ' "$FILE"
+
+          echo "Manifest image update and validation successful."
 
       # 11. Commit updated manifest
       - name: Commit Backend Manifest
