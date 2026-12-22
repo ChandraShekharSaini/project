@@ -16,7 +16,7 @@ spec:
       serviceAccountName: backend-sa
       containers:
         - name: backend
-          image: 628835453183.dkr.ecr.us-east-1.amazonaws.com/vidtrim-backend:6d870129380d6e0a0fdd34ab5fd5cbd74ed60a0a
+          image: 628835453183.dkr.ecr.us-east-1.amazonaws.com/vidtrim-backend:a4ea987310011b2f88b9f209128dd372e52a6b3a
           imagePullPolicy: Always
           ports:
             - containerPort: 3600
@@ -63,4 +63,6 @@ spec:
       port: 3600
       targetPort: 3600
       protocol: TCP
- 
+  template:
+    spec:
+      containers: []
