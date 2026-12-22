@@ -125,48 +125,6 @@ jobs:
           grep -A 2 'name: backend' "$FILE"
 
       
-      - name: Cleanup old Docker images from ECR
-        shell: bash
-        env:
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-
-          for REPO in vidtrim-backend vidtrim-frontend; do
-            echo "Cleaning ECR repository: $REPO"
-
-            CURRENT_DIGEST=$(aws ecr describe-images \
-              --repository-name "$REPO" \
-              --image-ids imageTag="$IMAGE_TAG" \
-              --region us-east-1 \
-              --query 'imageDetails[0].imageDigest' \
-              --output text)
-
-            if [ -z "$CURRENT_DIGEST" ] || [ "$CURRENT_DIGEST" = "None" ]; then
-              echo "New image not found in $REPO. Skipping cleanup."
-              continue
-            fi
-
-            aws ecr describe-images \
-              --repository-name "$REPO" \
-              --region us-east-1 \
-              --output json |
-              jq -r --arg keep "$CURRENT_DIGEST" \
-                '.imageDetails[] | select(.imageDigest != $keep) | .imageDigest' |
-              sort -u |
-              while read -r DIGEST; do
-                [ -z "$DIGEST" ] && continue
-
-                echo "Deleting old image: $DIGEST"
-
-                aws ecr batch-delete-image \
-                  --repository-name "$REPO" \
-                  --image-ids imageDigest="$DIGEST" \
-                  --region us-east-1
-              done
-
-            echo "Cleanup completed for $REPO"
-          done
 
 
       # 12. Update frontend Kubernetes manifest
@@ -196,6 +154,85 @@ jobs:
           else
             echo "No manifest changes to commit."
           fi
+
+
+          
+      # 12. Cleanup old Docker images from ECR
+      - name: Cleanup Old Docker Images from ECR
+        shell: bash
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          AWS_REGION: ${{ env.AWS_REGION }}
+          BACKEND_REPOSITORY: vidtrim-backend
+          FRONTEND_REPOSITORY: vidtrim-frontend
+        run: |
+          set -euo pipefail
+
+          for REPO in "$BACKEND_REPOSITORY" "$FRONTEND_REPOSITORY"; do
+
+            echo "======================================"
+            echo "Cleaning ECR repository: $REPO"
+            echo "======================================"
+
+            # Get the digest of the newly pushed image
+            CURRENT_DIGEST=$(aws ecr describe-images \
+              --repository-name "$REPO" \
+              --image-ids imageTag="$IMAGE_TAG" \
+              --region "$AWS_REGION" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)
+
+            if [ -z "$CURRENT_DIGEST" ] || [ "$CURRENT_DIGEST" = "None" ]; then
+              echo "New image not found. Skipping cleanup for $REPO."
+              continue
+            fi
+
+            echo "Preserving current image digest: $CURRENT_DIGEST"
+
+            # Get all old image digests except the current image
+            mapfile -t OLD_DIGESTS < <(
+              aws ecr describe-images \
+                --repository-name "$REPO" \
+                --region "$AWS_REGION" \
+                --output json |
+              jq -r --arg KEEP "$CURRENT_DIGEST" \
+                '.imageDetails[]
+                 | select(.imageDigest != $KEEP)
+                 | .imageDigest' |
+              sort -u
+            )
+
+            if [ ${#OLD_DIGESTS[@]} -eq 0 ]; then
+              echo "No old images found in $REPO."
+              continue
+            fi
+
+            echo "Found ${#OLD_DIGESTS[@]} old images."
+
+            # Delete images in batches of 100
+            for ((i=0; i<${#OLD_DIGESTS[@]}; i+=100)); do
+
+              BATCH=("${OLD_DIGESTS[@]:i:100}")
+
+              IMAGE_IDS=()
+
+              for DIGEST in "${BATCH[@]}"; do
+                IMAGE_IDS+=("imageDigest=$DIGEST")
+              done
+
+              aws ecr batch-delete-image \
+                --repository-name "$REPO" \
+                --image-ids "${IMAGE_IDS[@]}" \
+                --region "$AWS_REGION"
+
+            done
+
+            echo "Cleanup completed for $REPO."
+
+          done
+
+          echo "ECR cleanup completed successfully."
+
 
       # 14. Install kubectl
       - name: Setup kubectl
