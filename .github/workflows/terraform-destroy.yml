@@ -1,0 +1,104 @@
+```yaml
+name: Terraform Destroy Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DESTROY to confirm infrastructure deletion"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-infrastructure
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "628835453183"
+  TF_VERSION: "1.17.3"
+  TF_WORKING_DIR: EKS-Terraform
+
+jobs:
+  terraform-destroy:
+    name: Destroy AWS Infrastructure
+    runs-on: ubuntu-latest
+
+    environment: terraform-destroy
+
+    steps:
+      - name: Verify Destroy Confirmation
+        shell: bash
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$CONFIRMATION" != "DESTROY" ]; then
+            echo "ERROR: You must type DESTROY exactly."
+            exit 1
+          fi
+
+          echo "Destroy confirmation accepted."
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: TerraformDestroySession
+
+      - name: Verify AWS Identity
+        shell: bash
+        run: |
+          ACTUAL_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+
+          echo "Authenticated AWS Account: $ACTUAL_ACCOUNT"
+
+          if [ "$ACTUAL_ACCOUNT" != "$AWS_ACCOUNT_ID" ]; then
+            echo "ERROR: Incorrect AWS account."
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Initialize
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform validate
+
+      - name: Terraform Destroy Plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform plan \
+            -destroy \
+            -input=false \
+            -out=tf-destroy.tfplan
+
+      - name: Terraform Destroy
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tf-destroy.tfplan
+
+      - name: Destroy Summary
+        if: success()
+        run: |
+          echo "## Terraform Destroy Completed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Infrastructure destruction completed successfully." >> "$GITHUB_STEP_SUMMARY"
+          echo "AWS Account: $AWS_ACCOUNT_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "AWS Region: $AWS_REGION" >> "$GITHUB_STEP_SUMMARY"
+```
