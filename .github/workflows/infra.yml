@@ -61,21 +61,21 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       # =========================================
-      # 3. CONFIGURE AWS CREDENTIALS
+      # 3. CONFIGURE AWS CREDENTIALS USING OIDC
       # =========================================
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: arn:aws:iam::928647126439:role/newrole
           aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActionsSession
 
       # =========================================
       # 4. VERIFY AWS IDENTITY
       # =========================================
       - name: Verify AWS Identity
         run: |
-          echo "Checking AWS identity..."
+          echo "Checking AWS OIDC identity..."
           aws sts get-caller-identity
 
       # =========================================
@@ -156,7 +156,7 @@ jobs:
             '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
 
       # =========================================
-      # 9. BLOCK PUBLIC ACCESS
+      # 9. BLOCK S3 PUBLIC ACCESS
       # =========================================
       - name: Block S3 Public Access
         run: |
@@ -184,16 +184,14 @@ jobs:
       # =========================================
       - name: Terraform Format
         working-directory: ${{ env.TF_WORKING_DIR }}
-        run: |
-          terraform fmt -check -recursive
+        run: terraform fmt -check -recursive
 
       # =========================================
       # 12. TERRAFORM VALIDATE
       # =========================================
       - name: Terraform Validate
         working-directory: ${{ env.TF_WORKING_DIR }}
-        run: |
-          terraform validate
+        run: terraform validate
 
       # =========================================
       # 13. TERRAFORM PLAN
@@ -219,12 +217,11 @@ jobs:
             tfplan
 
       # =========================================
-      # 15. VERIFY TERRAFORM STATE
+      # 15. VERIFY REMOTE TERRAFORM STATE
       # =========================================
       - name: Verify Remote Terraform State
         run: |
           aws s3 ls "s3://$TF_STATE_BUCKET/eks/"
-
           echo "Remote Terraform state verified."
 
       # =========================================
@@ -232,7 +229,7 @@ jobs:
       # =========================================
       - name: Wait for EKS Cluster
         run: |
-          echo "Waiting for EKS cluster to become active..."
+          echo "Waiting for EKS cluster..."
 
           aws eks wait cluster-active \
             --name "$CLUSTER_NAME" \
@@ -322,10 +319,8 @@ jobs:
           echo "ServiceAccount:"
           kubectl get serviceaccount backend-sa -n vidtrim
 
-      
-
       # =========================================
-      # 23. VERIFY POD IDENTITY ASSOCIATION
+      # 22. VERIFY POD IDENTITY ASSOCIATION
       # =========================================
       - name: Verify Pod Identity Association
         run: |
@@ -334,7 +329,7 @@ jobs:
             --region "$AWS_REGION"
 
       # =========================================
-      # 24. VERIFY AWS SECRETS MANAGER
+      # 23. VERIFY AWS SECRETS MANAGER
       # =========================================
       - name: Verify Backend Secrets Manager
         run: |
@@ -347,7 +342,7 @@ jobs:
           echo "Backend secret verified."
 
       # =========================================
-      # 25. FINAL INFRASTRUCTURE STATUS
+      # 24. FINAL INFRASTRUCTURE STATUS
       # =========================================
       - name: Final Infrastructure Status
         run: |
