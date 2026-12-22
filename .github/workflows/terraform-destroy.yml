@@ -47,7 +47,7 @@ jobs:
       - name: Configure AWS Credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::628835453183:role/vidtrim-role
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: TerraformDestroySession
 
