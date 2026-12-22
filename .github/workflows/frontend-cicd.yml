@@ -1,268 +1,3 @@
-name: VidTrim Frontend CI/CD
-
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'frontend-main/**'
-      - '.github/workflows/frontend-cicd.yml'
-
-  workflow_dispatch:
-
-permissions:
-  contents: write
-  id-token: write
-
-concurrency:
-  group: vidtrim-frontend-cicd
-  cancel-in-progress: false
-
-env:
-  AWS_REGION: us-east-1
-  EKS_CLUSTER_NAME: chandra
-  K8S_NAMESPACE: vidtrim
-  ECR_REPOSITORY: vidtrim-frontend
-  KEEP_IMAGES: 5
-
-jobs:
-  frontend-build-deploy:
-    name: Frontend Build, Push and Deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-
-      # 1. Checkout source code
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: true
-
-      # 2. AWS authentication using OIDC
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-          role-session-name: GitHubActions-VidTrim-Frontend
-
-      # 3. Get AWS account ID
-      - name: Get AWS Account ID
-        id: account
-        run: |
-          ACCOUNT_ID=$(aws sts get-caller-identity \
-            --query Account --output text)
-
-          echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
-
-      # 4. Create ECR repository if missing
-      - name: Ensure Frontend ECR Repository
-        run: |
-          if ! aws ecr describe-repositories \
-            --repository-names "$ECR_REPOSITORY" \
-            --region "$AWS_REGION" >/dev/null 2>&1; then
-
-            aws ecr create-repository \
-              --repository-name "$ECR_REPOSITORY" \
-              --region "$AWS_REGION" \
-              --image-scanning-configuration scanOnPush=true \
-              --image-tag-mutability IMMUTABLE \
-              --encryption-configuration encryptionType=AES256
-
-          fi
-
-      # 5. Login to Amazon ECR
-      - name: Login to Amazon ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # 6. Docker Buildx
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # 7. Define image tag
-      - name: Define Frontend Image
-        id: image
-        run: |
-          REGISTRY="${{ steps.account.outputs.account_id }}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-
-          IMAGE_URI="${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
-
-          echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
-
-          echo "Building image: $IMAGE_URI"
-
-      # 8. Build and push Docker image
-      - name: Build and Push Frontend Image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend-main
-          file: ./frontend-main/Dockerfile
-          push: true
-          tags: ${{ steps.image.outputs.uri }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # 9. Install yq for safe YAML editing
-      - name: Install yq
-        uses: mikefarah/yq@v4.44.3
-
-      # 10. Update Kubernetes manifest
-      - name: Update Frontend Kubernetes Manifest
-        env:
-          FRONTEND_IMAGE: ${{ steps.image.outputs.uri }}
-        run: |
-          FILE="k8/frontend-yml/frontend-deployment.yml"
-
-          yq -i '
-            (.spec.template.spec.containers[]
-             | select(.name == "frontend").image) = strenv(FRONTEND_IMAGE)
-          ' "$FILE"
-
-          echo "Updated Kubernetes image:"
-          yq '.spec.template.spec.containers[] |
-            select(.name == "frontend").image' "$FILE"
-
-      # 11. Commit manifest changes
-      - name: Commit Frontend Manifest
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add k8/frontend-yml/frontend-deployment.yml
-
-          if ! git diff --cached --quiet; then
-            git commit -m "ci: update frontend image to ${GITHUB_SHA} [skip ci]"
-
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
-
-      # 12. Setup kubectl
-      - name: Setup kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: latest
-
-      # 13. Connect to EKS
-      - name: Configure EKS Access
-        run: |
-          aws eks wait cluster-active \
-            --name "$EKS_CLUSTER_NAME" \
-            --region "$AWS_REGION"
-
-          aws eks update-kubeconfig \
-            --region "$AWS_REGION" \
-            --name "$EKS_CLUSTER_NAME"
-
-      # 14. Verify cluster access
-      - name: Verify EKS Access
-        run: |
-          kubectl get nodes
-
-          kubectl get namespace "$K8S_NAMESPACE"
-
-      # 15. Validate Kubernetes manifest
-      - name: Validate Frontend Manifest
-        run: |
-          kubectl apply \
-            --dry-run=server \
-            -f k8/frontend-yml/frontend-deployment.yml
-
-      # 16. Deploy frontend
-      - name: Deploy Frontend
-        run: |
-          kubectl apply \
-            -f k8/frontend-yml/frontend-deployment.yml
-
-      # 17. Verify deployment and rollback on failure
-      - name: Verify Frontend Rollout
-        run: |
-          if ! kubectl rollout status deployment/frontend \
-            -n "$K8S_NAMESPACE" \
-            --timeout=300s; then
-
-            echo "Frontend rollout failed. Rolling back..."
-
-            kubectl rollout undo deployment/frontend \
-              -n "$K8S_NAMESPACE"
-
-            kubectl rollout status deployment/frontend \
-              -n "$K8S_NAMESPACE" \
-              --timeout=300s || true
-
-            exit 1
-          fi
-
-          echo "Frontend rollout successful."
-
-          kubectl get pods \
-            -n "$K8S_NAMESPACE" \
-            -l app=frontend
-
-          kubectl get deployment frontend \
-            -n "$K8S_NAMESPACE"
-
-      # 18. Cleanup old ECR images
-      - name: Cleanup Old Frontend ECR Images
-        run: |
-          echo "Starting ECR cleanup..."
-          echo "Keeping latest $KEEP_IMAGES tagged images."
-
-          IMAGE_DIGESTS=$(aws ecr describe-images \
-            --repository-name "$ECR_REPOSITORY" \
-            --region "$AWS_REGION" \
-            --filter tagStatus=TAGGED \
-            --no-cli-pager \
-            --output json |
-            jq -r --argjson keep "$KEEP_IMAGES" '
-              .imageDetails
-              | sort_by(.imagePushedAt)
-              | reverse
-              | .[$keep:]
-              | unique_by(.imageDigest)
-              | .[].imageDigest
-            ')
-
-          if [ -z "$IMAGE_DIGESTS" ]; then
-            echo "No old images found."
-            exit 0
-          fi
-
-          while IFS= read -r DIGEST; do
-            [ -z "$DIGEST" ] && continue
-
-            echo "Deleting old image: $DIGEST"
-
-            aws ecr batch-delete-image \
-              --repository-name "$ECR_REPOSITORY" \
-              --region "$AWS_REGION" \
-              --image-ids imageDigest="$DIGEST"
-
-          done <<< "$IMAGE_DIGESTS"
-
-          echo "ECR cleanup completed."
-
-      # 19. Final deployment summary
-      - name: Frontend Deployment Summary
-        run: |
-          echo "=================================="
-          echo "Frontend deployment successful!"
-          echo "=================================="
-
-          echo "Image: ${{ steps.image.outputs.uri }}"
-
-          kubectl get pods \
-            -n "$K8S_NAMESPACE" \
-            -l app=frontend
-
-          kubectl get service \
-            -n "$K8S_NAMESPACE"
-
-
-
 # name: VidTrim Frontend CI/CD
 
 # on:
@@ -272,10 +7,12 @@ jobs:
 #     paths:
 #       - 'frontend-main/**'
 #       - '.github/workflows/frontend-cicd.yml'
+
 #   workflow_dispatch:
 
 # permissions:
 #   contents: write
+#   id-token: write
 
 # concurrency:
 #   group: vidtrim-frontend-cicd
@@ -286,53 +23,77 @@ jobs:
 #   EKS_CLUSTER_NAME: chandra
 #   K8S_NAMESPACE: vidtrim
 #   ECR_REPOSITORY: vidtrim-frontend
+#   KEEP_IMAGES: 5
 
 # jobs:
 #   frontend-build-deploy:
 #     name: Frontend Build, Push and Deploy
 #     runs-on: ubuntu-latest
+#     timeout-minutes: 30
 
 #     steps:
+
+#       # 1. Checkout source code
 #       - name: Checkout Repository
 #         uses: actions/checkout@v4
 #         with:
+#           fetch-depth: 0
 #           persist-credentials: true
 
+#       # 2. AWS authentication using OIDC
 #       - name: Configure AWS Credentials
 #         uses: aws-actions/configure-aws-credentials@v4
 #         with:
-#           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-#           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+#           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
 #           aws-region: ${{ env.AWS_REGION }}
+#           role-session-name: GitHubActions-VidTrim-Frontend
 
+#       # 3. Get AWS account ID
 #       - name: Get AWS Account ID
 #         id: account
 #         run: |
-#           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+#           ACCOUNT_ID=$(aws sts get-caller-identity \
+#             --query Account --output text)
+
 #           echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
 
-#       - name: Create Frontend ECR Repository
+#       # 4. Create ECR repository if missing
+#       - name: Ensure Frontend ECR Repository
 #         run: |
-#           aws ecr describe-repositories \
+#           if ! aws ecr describe-repositories \
 #             --repository-names "$ECR_REPOSITORY" \
-#             --region "$AWS_REGION" >/dev/null 2>&1 || \
-#           aws ecr create-repository \
-#             --repository-name "$ECR_REPOSITORY" \
-#             --region "$AWS_REGION" \
-#             --image-scanning-configuration scanOnPush=true
+#             --region "$AWS_REGION" >/dev/null 2>&1; then
 
+#             aws ecr create-repository \
+#               --repository-name "$ECR_REPOSITORY" \
+#               --region "$AWS_REGION" \
+#               --image-scanning-configuration scanOnPush=true \
+#               --image-tag-mutability IMMUTABLE \
+#               --encryption-configuration encryptionType=AES256
+
+#           fi
+
+#       # 5. Login to Amazon ECR
 #       - name: Login to Amazon ECR
 #         uses: aws-actions/amazon-ecr-login@v2
 
+#       # 6. Docker Buildx
 #       - name: Setup Docker Buildx
 #         uses: docker/setup-buildx-action@v3
 
+#       # 7. Define image tag
 #       - name: Define Frontend Image
 #         id: image
 #         run: |
 #           REGISTRY="${{ steps.account.outputs.account_id }}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-#           echo "uri=${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
+#           IMAGE_URI="${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
+
+#           echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+#           echo "Building image: $IMAGE_URI"
+
+#       # 8. Build and push Docker image
 #       - name: Build and Push Frontend Image
 #         uses: docker/build-push-action@v6
 #         with:
@@ -340,37 +101,52 @@ jobs:
 #           file: ./frontend-main/Dockerfile
 #           push: true
 #           tags: ${{ steps.image.outputs.uri }}
+#           cache-from: type=gha
+#           cache-to: type=gha,mode=max
 
+#       # 9. Install yq for safe YAML editing
+#       - name: Install yq
+#         uses: mikefarah/yq@v4.44.3
+
+#       # 10. Update Kubernetes manifest
 #       - name: Update Frontend Kubernetes Manifest
 #         env:
 #           FRONTEND_IMAGE: ${{ steps.image.outputs.uri }}
 #         run: |
 #           FILE="k8/frontend-yml/frontend-deployment.yml"
 
-#           sed -i -E \
-#             '/^[[:space:]]*-[[:space:]]*name:[[:space:]]*frontend[[:space:]]*$/,/^[[:space:]]*image:/ s|(^[[:space:]]*image:).*|\1 '"$FRONTEND_IMAGE"'|' \
-#             "$FILE"
+#           yq -i '
+#             (.spec.template.spec.containers[]
+#              | select(.name == "frontend").image) = strenv(FRONTEND_IMAGE)
+#           ' "$FILE"
 
-#           grep -A 2 'name: frontend' "$FILE"
+#           echo "Updated Kubernetes image:"
+#           yq '.spec.template.spec.containers[] |
+#             select(.name == "frontend").image' "$FILE"
 
+#       # 11. Commit manifest changes
 #       - name: Commit Frontend Manifest
 #         run: |
 #           git config user.name "github-actions[bot]"
-#           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+#           git config user.email \
+#             "41898282+github-actions[bot]@users.noreply.github.com"
 
 #           git add k8/frontend-yml/frontend-deployment.yml
 
 #           if ! git diff --cached --quiet; then
 #             git commit -m "ci: update frontend image to ${GITHUB_SHA} [skip ci]"
+
 #             git pull --rebase origin main
-#             git push
+#             git push origin HEAD:main
 #           fi
 
+#       # 12. Setup kubectl
 #       - name: Setup kubectl
 #         uses: azure/setup-kubectl@v4
 #         with:
 #           version: latest
 
+#       # 13. Connect to EKS
 #       - name: Configure EKS Access
 #         run: |
 #           aws eks wait cluster-active \
@@ -381,54 +157,278 @@ jobs:
 #             --region "$AWS_REGION" \
 #             --name "$EKS_CLUSTER_NAME"
 
+#       # 14. Verify cluster access
 #       - name: Verify EKS Access
 #         run: |
 #           kubectl get nodes
+
 #           kubectl get namespace "$K8S_NAMESPACE"
 
+#       # 15. Validate Kubernetes manifest
+#       - name: Validate Frontend Manifest
+#         run: |
+#           kubectl apply \
+#             --dry-run=server \
+#             -f k8/frontend-yml/frontend-deployment.yml
+
+#       # 16. Deploy frontend
 #       - name: Deploy Frontend
 #         run: |
-#           kubectl apply -f k8/frontend-yml/frontend-deployment.yml
+#           kubectl apply \
+#             -f k8/frontend-yml/frontend-deployment.yml
 
+#       # 17. Verify deployment and rollback on failure
 #       - name: Verify Frontend Rollout
 #         run: |
-#           kubectl rollout status deployment/frontend \
-#             -n "$K8S_NAMESPACE" --timeout=300s
+#           if ! kubectl rollout status deployment/frontend \
+#             -n "$K8S_NAMESPACE" \
+#             --timeout=300s; then
 
-#           kubectl get pods -n "$K8S_NAMESPACE" -l app=frontend
+#             echo "Frontend rollout failed. Rolling back..."
 
-#           kubectl get deployment frontend -n "$K8S_NAMESPACE"
+#             kubectl rollout undo deployment/frontend \
+#               -n "$K8S_NAMESPACE"
 
-#       - name: Frontend Deployment Summary
-#         run: |
-#           echo "Frontend deployment completed successfully."
-#           kubectl get service -n "$K8S_NAMESPACE"
+#             kubectl rollout status deployment/frontend \
+#               -n "$K8S_NAMESPACE" \
+#               --timeout=300s || true
 
-#             # ECR IMAGE CLEANUP
+#             exit 1
+#           fi
+
+#           echo "Frontend rollout successful."
+
+#           kubectl get pods \
+#             -n "$K8S_NAMESPACE" \
+#             -l app=frontend
+
+#           kubectl get deployment frontend \
+#             -n "$K8S_NAMESPACE"
+
+#       # 18. Cleanup old ECR images
 #       - name: Cleanup Old Frontend ECR Images
 #         run: |
-#           echo "Cleaning up old frontend images..."
-
-#           KEEP_IMAGES=5
+#           echo "Starting ECR cleanup..."
+#           echo "Keeping latest $KEEP_IMAGES tagged images."
 
 #           IMAGE_DIGESTS=$(aws ecr describe-images \
 #             --repository-name "$ECR_REPOSITORY" \
 #             --region "$AWS_REGION" \
-#             --query 'sort_by(imageDetails[?imageTags != `null`], &imagePushedAt)[:-5].imageDigest' \
-#             --output text)
+#             --filter tagStatus=TAGGED \
+#             --no-cli-pager \
+#             --output json |
+#             jq -r --argjson keep "$KEEP_IMAGES" '
+#               .imageDetails
+#               | sort_by(.imagePushedAt)
+#               | reverse
+#               | .[$keep:]
+#               | unique_by(.imageDigest)
+#               | .[].imageDigest
+#             ')
 
-#           if [ -n "$IMAGE_DIGESTS" ] && [ "$IMAGE_DIGESTS" != "None" ]; then
-#             for DIGEST in $IMAGE_DIGESTS; do
-#               aws ecr batch-delete-image \
-#                 --repository-name "$ECR_REPOSITORY" \
-#                 --region "$AWS_REGION" \
-#                 --image-ids imageDigest="$DIGEST"
-#             done
+#           if [ -z "$IMAGE_DIGESTS" ]; then
+#             echo "No old images found."
+#             exit 0
 #           fi
+
+#           while IFS= read -r DIGEST; do
+#             [ -z "$DIGEST" ] && continue
+
+#             echo "Deleting old image: $DIGEST"
+
+#             aws ecr batch-delete-image \
+#               --repository-name "$ECR_REPOSITORY" \
+#               --region "$AWS_REGION" \
+#               --image-ids imageDigest="$DIGEST"
+
+#           done <<< "$IMAGE_DIGESTS"
 
 #           echo "ECR cleanup completed."
 
+#       # 19. Final deployment summary
 #       - name: Frontend Deployment Summary
 #         run: |
-#           echo "Frontend deployment completed successfully."
-#           kubectl get service -n "$K8S_NAMESPACE"
+#           echo "=================================="
+#           echo "Frontend deployment successful!"
+#           echo "=================================="
+
+#           echo "Image: ${{ steps.image.outputs.uri }}"
+
+#           kubectl get pods \
+#             -n "$K8S_NAMESPACE" \
+#             -l app=frontend
+
+#           kubectl get service \
+#             -n "$K8S_NAMESPACE"
+
+
+
+# # name: VidTrim Frontend CI/CD
+
+# # on:
+# #   push:
+# #     branches:
+# #       - main
+# #     paths:
+# #       - 'frontend-main/**'
+# #       - '.github/workflows/frontend-cicd.yml'
+# #   workflow_dispatch:
+
+# # permissions:
+# #   contents: write
+
+# # concurrency:
+# #   group: vidtrim-frontend-cicd
+# #   cancel-in-progress: false
+
+# # env:
+# #   AWS_REGION: us-east-1
+# #   EKS_CLUSTER_NAME: chandra
+# #   K8S_NAMESPACE: vidtrim
+# #   ECR_REPOSITORY: vidtrim-frontend
+
+# # jobs:
+# #   frontend-build-deploy:
+# #     name: Frontend Build, Push and Deploy
+# #     runs-on: ubuntu-latest
+
+# #     steps:
+# #       - name: Checkout Repository
+# #         uses: actions/checkout@v4
+# #         with:
+# #           persist-credentials: true
+
+# #       - name: Configure AWS Credentials
+# #         uses: aws-actions/configure-aws-credentials@v4
+# #         with:
+# #           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+# #           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+# #           aws-region: ${{ env.AWS_REGION }}
+
+# #       - name: Get AWS Account ID
+# #         id: account
+# #         run: |
+# #           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+# #           echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
+
+# #       - name: Create Frontend ECR Repository
+# #         run: |
+# #           aws ecr describe-repositories \
+# #             --repository-names "$ECR_REPOSITORY" \
+# #             --region "$AWS_REGION" >/dev/null 2>&1 || \
+# #           aws ecr create-repository \
+# #             --repository-name "$ECR_REPOSITORY" \
+# #             --region "$AWS_REGION" \
+# #             --image-scanning-configuration scanOnPush=true
+
+# #       - name: Login to Amazon ECR
+# #         uses: aws-actions/amazon-ecr-login@v2
+
+# #       - name: Setup Docker Buildx
+# #         uses: docker/setup-buildx-action@v3
+
+# #       - name: Define Frontend Image
+# #         id: image
+# #         run: |
+# #           REGISTRY="${{ steps.account.outputs.account_id }}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+# #           echo "uri=${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+# #       - name: Build and Push Frontend Image
+# #         uses: docker/build-push-action@v6
+# #         with:
+# #           context: ./frontend-main
+# #           file: ./frontend-main/Dockerfile
+# #           push: true
+# #           tags: ${{ steps.image.outputs.uri }}
+
+# #       - name: Update Frontend Kubernetes Manifest
+# #         env:
+# #           FRONTEND_IMAGE: ${{ steps.image.outputs.uri }}
+# #         run: |
+# #           FILE="k8/frontend-yml/frontend-deployment.yml"
+
+# #           sed -i -E \
+# #             '/^[[:space:]]*-[[:space:]]*name:[[:space:]]*frontend[[:space:]]*$/,/^[[:space:]]*image:/ s|(^[[:space:]]*image:).*|\1 '"$FRONTEND_IMAGE"'|' \
+# #             "$FILE"
+
+# #           grep -A 2 'name: frontend' "$FILE"
+
+# #       - name: Commit Frontend Manifest
+# #         run: |
+# #           git config user.name "github-actions[bot]"
+# #           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+# #           git add k8/frontend-yml/frontend-deployment.yml
+
+# #           if ! git diff --cached --quiet; then
+# #             git commit -m "ci: update frontend image to ${GITHUB_SHA} [skip ci]"
+# #             git pull --rebase origin main
+# #             git push
+# #           fi
+
+# #       - name: Setup kubectl
+# #         uses: azure/setup-kubectl@v4
+# #         with:
+# #           version: latest
+
+# #       - name: Configure EKS Access
+# #         run: |
+# #           aws eks wait cluster-active \
+# #             --name "$EKS_CLUSTER_NAME" \
+# #             --region "$AWS_REGION"
+
+# #           aws eks update-kubeconfig \
+# #             --region "$AWS_REGION" \
+# #             --name "$EKS_CLUSTER_NAME"
+
+# #       - name: Verify EKS Access
+# #         run: |
+# #           kubectl get nodes
+# #           kubectl get namespace "$K8S_NAMESPACE"
+
+# #       - name: Deploy Frontend
+# #         run: |
+# #           kubectl apply -f k8/frontend-yml/frontend-deployment.yml
+
+# #       - name: Verify Frontend Rollout
+# #         run: |
+# #           kubectl rollout status deployment/frontend \
+# #             -n "$K8S_NAMESPACE" --timeout=300s
+
+# #           kubectl get pods -n "$K8S_NAMESPACE" -l app=frontend
+
+# #           kubectl get deployment frontend -n "$K8S_NAMESPACE"
+
+# #       - name: Frontend Deployment Summary
+# #         run: |
+# #           echo "Frontend deployment completed successfully."
+# #           kubectl get service -n "$K8S_NAMESPACE"
+
+# #             # ECR IMAGE CLEANUP
+# #       - name: Cleanup Old Frontend ECR Images
+# #         run: |
+# #           echo "Cleaning up old frontend images..."
+
+# #           KEEP_IMAGES=5
+
+# #           IMAGE_DIGESTS=$(aws ecr describe-images \
+# #             --repository-name "$ECR_REPOSITORY" \
+# #             --region "$AWS_REGION" \
+# #             --query 'sort_by(imageDetails[?imageTags != `null`], &imagePushedAt)[:-5].imageDigest' \
+# #             --output text)
+
+# #           if [ -n "$IMAGE_DIGESTS" ] && [ "$IMAGE_DIGESTS" != "None" ]; then
+# #             for DIGEST in $IMAGE_DIGESTS; do
+# #               aws ecr batch-delete-image \
+# #                 --repository-name "$ECR_REPOSITORY" \
+# #                 --region "$AWS_REGION" \
+# #                 --image-ids imageDigest="$DIGEST"
+# #             done
+# #           fi
+
+# #           echo "ECR cleanup completed."
+
+# #       - name: Frontend Deployment Summary
+# #         run: |
+# #           echo "Frontend deployment completed successfully."
+# #           kubectl get service -n "$K8S_NAMESPACE"
