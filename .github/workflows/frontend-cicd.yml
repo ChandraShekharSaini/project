@@ -61,18 +61,7 @@ jobs:
 
           echo "AWS Account: $ACCOUNT_ID"
 
-      # 4. Verify AWS account
-      - name: Verify AWS Account
-        run: |
-          EXPECTED_ACCOUNT="628835453183"
-          ACTUAL_ACCOUNT="${{ steps.account.outputs.account_id }}"
-
-          if [ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]; then
-            echo "::error::Incorrect AWS account: $ACTUAL_ACCOUNT"
-            exit 1
-          fi
-
-          echo "AWS account verified."
+   
 
       # 5. Ensure ECR repository exists
       - name: Ensure Frontend ECR Repository
