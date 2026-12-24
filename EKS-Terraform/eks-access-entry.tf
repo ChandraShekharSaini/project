@@ -2,7 +2,7 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_eks_access_entry" "github_actions" {
   cluster_name  = aws_eks_cluster.eks.name
-  principal_arn = "arn:aws:iam::628835453183:role/vidtrim-role"
+  principal_arn = "arn:aws:iam::657177702650:role/vidtrim-eks-role"
   type          = "STANDARD"
 }
 
