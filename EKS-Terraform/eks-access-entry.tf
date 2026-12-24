@@ -8,7 +8,7 @@ resource "aws_eks_access_entry" "github_actions" {
 
 resource "aws_eks_access_policy_association" "github_actions" {
   cluster_name  = aws_eks_cluster.eks.name
-  principal_arn = "arn:aws:iam::628835453183:role/vidtrim-role"
+  principal_arn = "arn:aws:iam::657177702650:role/vidtrim-eks-role"
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
   access_scope {
