@@ -1,18 +1,22 @@
-# project1
-
-# Check SecretProviderClass
-kubectl get secretproviderclass -n project-1
-
-# Check backend pods
-kubectl get pods -n project-1
-
-# Check Kubernetes Secret
-kubectl get secret backend-env -n project-1
-
-# Check mounted files
-kubectl exec -it -n project-1 deploy/backend -- \
-  ls /mnt/secrets-store
+aws cloudtrail lookup-events --region us-east-1 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity --max-results 20 --output json
 
 
-kubectl exec -it -n project-1 deploy/backend -- \
-  printenv | cut -d= -f1 | sort
+
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::079357062817:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:ChandraShekharSaini@112823190/project@1501012648:ref:refs/heads/main"
+        }
+      }
+    }
+  ]
+}
