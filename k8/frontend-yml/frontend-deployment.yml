@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: 657177702650.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:0b8935a55b02118e3be4c17ae912ab835f173f79
+          image: 891377252461.dkr.ecr.us-east-1.amazonaws.com/vidtrim-frontend:f070062b2bfac9b00d14e9717886fd880fda0824
           imagePullPolicy: Always
           ports:
             - name: http
